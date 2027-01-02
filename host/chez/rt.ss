@@ -4901,6 +4901,33 @@
   (syntax-rules () ((_ e) (let ((x e)) (if (fixnum? x) (fx>? x 0) (jolt-pos? x))))))
 (sa-define-sourced-syntax jolt-neg?/i
   (syntax-rules () ((_ e) (let ((x e)) (if (fixnum? x) (fx<? x 0) (jolt-neg? x))))))
+;; (bit-shift-right x n), (bit-shift-left x n), (unsigned-bit-shift-right x n) on
+;; Chez: a fixnum by a fixnum count answers inline, anything else takes the
+;; procedure, which owns the 64-bit wrap and the error (natives-num.ss). The count
+;; is masked to six bits first, as the JVM does, and one past the fixnum's own width
+;; is left to the procedure: fxsra and fxsll are only defined below it, and the width
+;; is the target's, 30 bits on a 32-bit one. A right shift of a fixnum is a fixnum,
+;; and so is an unsigned one of a fixnum that is not negative. A left shift is right
+;; only when nothing fell off the top, so it is shifted back and compared.
+(sa-define-sourced-syntax jolt-bit-shift-right/i
+  (syntax-rules ()
+    ((_ x0 n0) (let* ((x x0) (n n0))
+                 (if (and (fixnum? x) (fixnum? n) (fx<? (fxand n 63) (fixnum-width)))
+                     (fxsra x (fxand n 63))
+                     (jolt-bit-shift-right x n))))))
+(sa-define-sourced-syntax jolt-unsigned-bit-shift-right/i
+  (syntax-rules ()
+    ((_ x0 n0) (let* ((x x0) (n n0))
+                 (if (and (fixnum? x) (fixnum? n) (fx>=? x 0) (fx<? (fxand n 63) (fixnum-width)))
+                     (fxsra x (fxand n 63))
+                     (jolt-unsigned-bit-shift-right x n))))))
+(sa-define-sourced-syntax jolt-bit-shift-left/i
+  (syntax-rules ()
+    ((_ x0 n0) (let* ((x x0) (n n0))
+                 (if (and (fixnum? x) (fixnum? n) (fx<? (fxand n 63) (fixnum-width)))
+                     (let ((r (fxsll/wraparound x (fxand n 63))))
+                       (if (fx=? (fxsra r (fxand n 63)) x) r (jolt-bit-shift-left x n)))
+                     (jolt-bit-shift-left x n))))))
 ;; What a case of ints looks its value up by: a fixnum is its own number.
 (sa-define-sourced-syntax jolt-case-int/i
   (syntax-rules () ((_ e) (let ((x e)) (if (fixnum? x) x (jolt-case-int x))))))

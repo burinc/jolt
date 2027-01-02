@@ -59,6 +59,47 @@
 (ok "an unwrapped = test compares a non-fixnum"
     (jolt= ((ev "(fn* ([xs] (mapv (fn* ([j] (if (= j :k) 1 2))) xs)))") (ev "[:k \"k\" nil 0]"))
            (ev "[1 2 2 2]")))
+;; The shifts answer a fixnum inline (rt.ss jolt-bit-shift-right/i and its kin), and
+;; every answer is the 64-bit one. Checked against the definition at the edges of the
+;; fixnum and the long, by each count: where the count masks, where it is past the
+;; fixnum's width, and where a left shift drops bits off the top.
+(for-each
+ (lambda (op)
+   (ok (string-append op " emits its inline form")
+       (has? (emitf "u" (string-append "(fn* ([x n] (" op " x n)))"))
+             (string-append "(jolt-" op "/i "))))
+ '("bit-shift-left" "bit-shift-right" "unsigned-bit-shift-right"))
+(let* ((lo (- (expt 2 63))) (hi (- (expt 2 63) 1))
+       (u64 (lambda (x) (bitwise-and x (- (expt 2 64) 1))))
+       (s64 (lambda (x) (let ((m (u64 x))) (if (> m hi) (- m (expt 2 64)) m))))
+       (values (let loop ((i 0) (acc '(0)))
+                 (if (= i 64) acc
+                     (loop (+ i 1)
+                           (append (filter (lambda (v) (<= lo v hi))
+                                           (let ((p (expt 2 i))) (list p (- p) (- p 1) (- 1 p) (+ p 1) (- -1 p))))
+                                   acc)))))
+       (counts (append (iota 66) (list 127 128 -1 -3 -4 -63 -64 -65 hi lo))))
+  (for-each
+   (lambda (op want)
+     (let ((f (ev (string-append "(fn* ([x n] (" op " x n)))"))) (bad '()))
+       (for-each (lambda (x)
+                   (for-each (lambda (n)
+                               (let ((g (f x n)) (w (want x (bitwise-and n 63))))
+                                 (unless (eqv? g w) (set! bad (cons (list x n g w) bad)))))
+                             counts))
+                 values)
+       (unless (null? bad) (printf "~a (x n got want): ~s\n" op (car bad)))
+       (ok (string-append op " answers the 64-bit shift at every edge and count") (null? bad))))
+   '("bit-shift-left" "bit-shift-right" "unsigned-bit-shift-right")
+   (list (lambda (x n) (s64 (* x (expt 2 n))))
+         (lambda (x n) (floor (/ x (expt 2 n))))
+         (lambda (x n) (s64 (floor (/ (u64 x) (expt 2 n))))))))
+;; a literal count is the usual way to write one
+(ok "a shift by a literal count"
+    (equal? (list (ev "((fn* ([x] (bit-shift-left x 50))) 1024)") (ev "((fn* ([x] (bit-shift-left x 50))) 1023)")
+                  (ev "((fn* ([x] (bit-shift-left x 50))) 8192)") (ev "((fn* ([x] (bit-shift-right x 63))) -5)")
+                  (ev "((fn* ([x] (unsigned-bit-shift-right x 63))) -5)"))
+            (list (expt 2 60) (* 1023 (expt 2 50)) (- (expt 2 63)) -1 1)))
 ;; GENERIC (unproven) inc/dec open-code the number fast path like jolt-n+ —
 ;; not a jolt-inc procedure call. Value position keeps the (decorated) proc.
 (let ((e (emitf "u" "(fn* ([x] (inc x)))")))

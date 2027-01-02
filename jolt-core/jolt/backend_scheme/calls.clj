@@ -45,7 +45,8 @@
     (into #{"jolt-throw" "jolt-flaget" "jolt-flaset"
             "jolt-vaget" "jolt-vaset" "jolt-baset"
             ;; native-op's Chez spellings of zero?/pos?/neg? (rt.ss jolt-zero?/i)
-            "jolt-zero?/i" "jolt-pos?/i" "jolt-neg?/i"}
+            "jolt-zero?/i" "jolt-pos?/i" "jolt-neg?/i"
+            "jolt-bit-shift-left/i" "jolt-bit-shift-right/i" "jolt-unsigned-bit-shift-right/i"}
           (for [[op spec] op-registry/op-registry
                 :when (and (not= op "=")
                            (or (:num-args? spec) (:dbl spec) (:lng spec) (contains? preds op)))
@@ -58,7 +59,8 @@
 ;; and/or/xor/not only: on a 61-bit tower their result is always representable as
 ;; a fixnum, since the bit pattern is bounded by the operands'. That is NOT true
 ;; of the shifts — bit-shift-left overflows fixnum range and jolt-bit-shift-left
-;; wraps to 64 bits — so the shifts are absent here and keep their plain call.
+;; wraps to 64 bits — so the shifts are absent here. They test more than their
+;; operands' kind, in rt.ss's jolt-bit-shift-left/i and its kin (native-op).
 ;; Kept in this ns rather than derived from an op-registry fact on purpose: a NEW
 ;; var in op-registry referenced from here cannot be resolved by the running seed
 ;; during the first mint pass, so it analyzes as a host-static read, throws at ns
@@ -183,8 +185,9 @@
         fixed (if (and (= fixed "jolt=2") (not= :gambit (session/target))) "jolt=2/i" fixed)
         op (or fixed (when nm (native-ops nm)))
         ;; zero?/pos?/neg? test a fixnum inline on Chez (rt.ss jolt-zero?/i), and so
-        ;; does a case of ints
-        op (if (and (#{"jolt-zero?" "jolt-pos?" "jolt-neg?" "jolt-nth" "jolt-case-int"} op)
+        ;; do the shifts and a case of ints
+        op (if (and (#{"jolt-zero?" "jolt-pos?" "jolt-neg?" "jolt-nth" "jolt-case-int"
+                       "jolt-bit-shift-left" "jolt-bit-shift-right" "jolt-unsigned-bit-shift-right"} op)
                     (not= :gambit (session/target)))
              (str op "/i")
              op)

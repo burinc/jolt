@@ -164,6 +164,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   a fixed arity 2, and `PersistentArrayMap/createWithCheck` 7 on a 40-key map.
 - `jolt script` reads a deftype's fields and calls protocol methods through the same site
   caches as `jolt run`. A parser such as edamame or rewrite-clj runs 18 to 30% faster there.
+- `bit-shift-left`, `bit-shift-right` and `unsigned-bit-shift-right` are compiled inline
+  for a long of up to 61 bits, as `bit-and` is. A shift in a loop takes about 2 ns, where
+  the first two took 19 and the third 8.
 - `jolt.ffi/read-bytes` reads a short string 25 to 55% faster: 9 bytes take 75 ns
   instead of 134. Its docstring now says that bytes which aren't valid UTF-8 come
   back as U+FFFD, as they always have, where it promised latin1.
